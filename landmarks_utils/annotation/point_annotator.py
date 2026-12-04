@@ -10,6 +10,13 @@ from qtpy.QtCore import QTimer
 from pathlib import Path
 from typing import List, Sequence, Union
 
+try:
+    # napari only creates a point if the mouse moved less than this many pixels
+    # between press and release – a longer drag pans the canvas instead.
+    from napari.layers.points._points_mouse_bindings import DRAG_DIST_THRESHOLD
+except ImportError:                                   # napari internals moved
+    DRAG_DIST_THRESHOLD = 5
+
 COLOR_CYCLE = [
     '#1f77b4',
     '#ff7f0e',
@@ -88,7 +95,10 @@ def point_annotator(
 
 
     # === INIT VIEWER ===
-    viewer = napari.view_image(img, name="X-ray", colormap="gray")    
+    # napari.view_image() was removed in napari 0.7; Viewer() + add_image()
+    # is equivalent and works across 0.4 - 0.7.
+    viewer = napari.Viewer()
+    viewer.add_image(img, name="X-ray", colormap="gray")
 
     # --- Empty points layer (2-D) ---
     points_layer = viewer.add_points(
@@ -169,12 +179,19 @@ def point_annotator(
             return
 
         layer.selected_data = set()     # keep the new point un-selected
+        start_pos = np.asarray(event.pos, dtype=float)
 
         yield                           # ------------ mouse pressed ----------
 
         # if the user drags, we keep yielding until the button comes up
         while event.type == 'mouse_move':
             yield
+
+        # napari itself only creates a point if the mouse barely moved
+        # (DRAG_DIST_THRESHOLD = 5 px) – a longer drag just pans the canvas,
+        # so don't advance the label in that case.
+        if np.linalg.norm(np.asarray(event.pos, dtype=float) - start_pos) >= DRAG_DIST_THRESHOLD:
+            return
 
         # now we're in the *mouse-release* event → point already exists
         # but we still delay the cycle with a 0-ms QTimer so napari
@@ -463,7 +480,10 @@ def point_annotator_multi(
     # ────────────────────────────────────────────────────────────────────
     current_idx = 0  # will mutate inside _goto
 
-    viewer = napari.view_image(
+    # napari.view_image() was removed in napari 0.7; Viewer() + add_image()
+    # is equivalent and works across 0.4 - 0.7.
+    viewer = napari.Viewer()
+    viewer.add_image(
         _read_dicom(dicom_paths[current_idx]),
         name=f"X‑ray (1/{n_images})",
         colormap="gray",
@@ -654,9 +674,14 @@ def point_annotator_multi(
         if layer.mode != "add":
             return
         layer.selected_data = set()
+        start_pos = np.asarray(event.pos, dtype=float)
         yield  # press
         while event.type == "mouse_move":
             yield
+        # a drag longer than DRAG_DIST_THRESHOLD only pans the canvas – napari
+        # adds no point there, so the label must not advance either
+        if np.linalg.norm(np.asarray(event.pos, dtype=float) - start_pos) >= DRAG_DIST_THRESHOLD:
+            return
         QTimer.singleShot(0, lambda: _cycle(+1))
 
     points_layer.mouse_drag_callbacks.append(advance_on_click)
