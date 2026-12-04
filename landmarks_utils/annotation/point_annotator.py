@@ -88,7 +88,10 @@ def point_annotator(
 
 
     # === INIT VIEWER ===
-    viewer = napari.view_image(img, name="X-ray", colormap="gray")    
+    # napari.view_image() was removed in napari 0.7; Viewer() + add_image()
+    # is equivalent and works across 0.4 - 0.7.
+    viewer = napari.Viewer()
+    viewer.add_image(img, name="X-ray", colormap="gray")
 
     # --- Empty points layer (2-D) ---
     points_layer = viewer.add_points(
@@ -463,7 +466,10 @@ def point_annotator_multi(
     # ────────────────────────────────────────────────────────────────────
     current_idx = 0  # will mutate inside _goto
 
-    viewer = napari.view_image(
+    # napari.view_image() was removed in napari 0.7; Viewer() + add_image()
+    # is equivalent and works across 0.4 - 0.7.
+    viewer = napari.Viewer()
+    viewer.add_image(
         _read_dicom(dicom_paths[current_idx]),
         name=f"X‑ray (1/{n_images})",
         colormap="gray",
